@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Linux Web Terminal</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/xterm/5.3.0/xterm.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xterm/5.3.0/xterm.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xterm/5.3.0/addon-fit.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0d0d0f;
+    --panel: #131318;
+    --border: #2a2a3a;
+    --accent: #7c3aed;
+    --accent2: #06b6d4;
+    --green: #22c55e;
+    --red: #ef4444;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --input-bg: #1e1e2e;
+  }
+
+  body {
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── TOP NAV ── */
+  .navbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    height: 52px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    gap: 12px;
+  }
+  .nav-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    white-space: nowrap;
+  }
+  .nav-brand svg { flex-shrink: 0; }
+  .nav-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+  .status-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .status-dot.error     { background: var(--red); }
+  .nav-actions { display: flex; gap: 8px; }
+  .btn {
+    padding: 6px 14px;
+    border: none;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--text); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #9333ea);
+    color: #fff;
+  }
+  .btn-primary:hover { opacity: 0.85; transform: translateY(-1px); }
+  .btn-danger {
+    background: var(--red);
+    color: #fff;
+  }
+  .btn-danger:hover { opacity: 0.85; }
+
+  /* ── MAIN LAYOUT ── */
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── CONNECT PANEL ── */
+  .connect-panel {
+    width: 320px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    flex-shrink: 0;
+    transition: width 0.3s;
+  }
+  .connect-panel.hidden { width: 0; overflow: hidden; }
+
+  .panel-header {
+    padding: 16px 20px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .form-group { padding: 14px 20px 0; }
+  .form-group label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+  }
+  .form-group input,
+  .form-group select,
+  .form-group textarea {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 9px 12px;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+    font-family: inherit;
+  }
+  .form-group input:focus,
+  .form-group select:focus,
+  .form-group textarea:focus { border-color: var(--accent); }
+  .form-group textarea { resize: vertical; min-height: 80px; font-family: 'Courier New', monospace; font-size: 11px; }
+  .row2 { display: grid; grid-template-columns: 1fr 80px; gap: 8px; }
+  .auth-tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+  .auth-tab {
+    flex: 1; padding: 6px; font-size: 11px; font-weight: 600;
+    border: 1px solid var(--border); background: transparent;
+    color: var(--muted); border-radius: 5px; cursor: pointer; transition: all 0.2s;
+    text-align: center;
+  }
+  .auth-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .connect-btn-wrap { padding: 16px 20px 20px; }
+  .connect-btn-wrap .btn { width: 100%; padding: 10px; font-size: 14px; }
+  #keyInput { display: none; }
+
+  /* Saved connections */
+  .saved-section { padding: 12px 20px; border-top: 1px solid var(--border); }
+  .saved-section .panel-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 10px;
+  }
+  .saved-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; background: var(--input-bg); border: 1px solid var(--border);
+    border-radius: 6px; margin-bottom: 6px; cursor: pointer; transition: border-color 0.2s;
+  }
+  .saved-item:hover { border-color: var(--accent); }
+  .saved-item-info { font-size: 12px; }
+  .saved-item-name { font-weight: 600; color: var(--text); }
+  .saved-item-host { color: var(--muted); font-size: 11px; }
+  .saved-item-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 4px; }
+  .saved-item-del:hover { color: var(--red); }
+
+  /* ── TERMINAL AREA ── */
+  .terminal-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  .terminal-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    background: #0f0f14;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .terminal-tabs { display: flex; gap: 4px; }
+  .term-tab {
+    padding: 4px 14px; border-radius: 5px; font-size: 12px;
+    background: var(--input-bg); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer; transition: all 0.2s;
+  }
+  .term-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .terminal-tools { display: flex; gap: 8px; align-items: center; }
+  .tool-btn {
+    background: none; border: 1px solid var(--border); color: var(--muted);
+    padding: 4px 10px; border-radius: 5px; font-size: 11px; cursor: pointer;
+    transition: all 0.2s; white-space: nowrap;
+  }
+  .tool-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  #terminalWrapper {
+    flex: 1;
+    padding: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+  #terminal { height: 100%; }
+
+  /* splash overlay */
+  .splash {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #0d0d0f;
+    z-index: 10;
+    gap: 16px;
+    transition: opacity 0.4s;
+  }
+  .splash.hidden { opacity: 0; pointer-events: none; }
+  .splash-icon {
+    width: 72px; height: 72px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 18px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px;
+  }
+  .splash h2 { font-size: 22px; color: var(--text); }
+  .splash p { color: var(--muted); font-size: 14px; max-width: 340px; text-align: center; }
+
+  /* Toast */
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--panel); border: 1px solid var(--border);
+    color: var(--text); padding: 12px 18px; border-radius: 8px;
+    font-size: 13px; z-index: 999; opacity: 0;
+    transition: opacity 0.3s; max-width: 300px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  #toast.show { opacity: 1; }
+  #toast.success { border-left: 3px solid var(--green); }
+  #toast.error   { border-left: 3px solid var(--red); }
+  #toast.info    { border-left: 3px solid var(--accent2); }
+
+  /* Mobile */
+  @media (max-width: 640px) {
+    .connect-panel { width: 100%; position: absolute; z-index: 20; top: 52px; bottom: 0; }
+    .connect-panel.hidden { width: 0; }
+    .nav-brand span { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="nav-brand">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+      <rect width="24" height="24" rx="6" fill="url(#g1)"/>
+      <path d="M7 8l4 4-4 4M13 16h4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+      <defs><linearGradient id="g1" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#7c3aed"/><stop offset="1" stop-color="#06b6d4"/>
+      </linearGradient></defs>
+    </svg>
+    <span>Linux Web Terminal</span>
+  </div>
+
+  <div class="nav-status">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Not connected</span>
+  </div>
+
+  <div class="nav-actions">
+    <button class="btn btn-ghost" id="toggleSidebar">☰ SSH</button>
+    <button class="btn btn-ghost" id="clearBtn">Clear</button>
+    <button class="btn btn-danger" id="disconnectBtn" style="display:none">Disconnect</button>
+  </div>
+</nav>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- CONNECT PANEL -->
+  <aside class="connect-panel" id="connectPanel">
+    <div class="panel-header">SSH Connection</div>
+
+    <div class="form-group">
+      <label>Host / IP</label>
+      <input type="text" id="sshHost" placeholder="192.168.1.100" autocomplete="off">
+    </div>
+
+    <div class="form-group">
+      <label>Port</label>
+      <input type="number" id="sshPort" value="22" min="1" max="65535">
+    </div>
+
+    <div class="form-group">
+      <label>Username</label>
+      <input type="text" id="sshUser" placeholder="root" autocomplete="off">
+    </div>
+
+    <div class="form-group">
+      <label>Auth Type</label>
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabPass" onclick="switchAuth('password')">Password</button>
+        <button class="auth-tab" id="tabKey" onclick="switchAuth('key')">Private Key</button>
+      </div>
+      <div id="passInput">
+        <input type="password" id="sshPass" placeholder="••••••••" autocomplete="new-password">
+      </div>
+      <div id="keyInput">
+        <textarea id="sshKey" placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;...&#10;-----END RSA PRIVATE KEY-----"></textarea>
+      </div>
+    </div>
+
+    <div class="form-group" style="padding-bottom:4px;">
+      <label>Save As (optional)</label>
+      <input type="text" id="saveName" placeholder="My Server">
+    </div>
+
+    <div class="connect-btn-wrap">
+      <button class="btn btn-primary" id="connectBtn" onclick="connectSSH()">⚡ Connect</button>
+    </div>
+
+    <!-- Saved connections -->
+    <div class="saved-section" id="savedSection">
+      <div class="panel-label">Saved Connections</div>
+      <div id="savedList"></div>
+    </div>
+  </aside>
+
+  <!-- TERMINAL AREA -->
+  <div class="terminal-area">
+    <!-- Splash -->
+    <div class="splash" id="splash">
+      <div class="splash-icon">🖥️</div>
+      <h2>Web Terminal</h2>
+      <p>Enter your SSH credentials in the panel and click <strong>Connect</strong> to open a terminal session.</p>
+    </div>
+
+    <div class="terminal-toolbar">
+      <div class="terminal-tabs">
+        <div class="term-tab active" id="termTab">Terminal</div>
+      </div>
+      <div class="terminal-tools">
+        <button class="tool-btn" onclick="sendCtrlC()">Ctrl+C</button>
+        <button class="tool-btn" onclick="sendCtrlD()">Ctrl+D</button>
+        <button class="tool-btn" onclick="sendCtrlZ()">Ctrl+Z</button>
+        <button class="tool-btn" onclick="sendClear()">clear</button>
+        <button class="tool-btn" id="fullscreenBtn" onclick="toggleFullscreen()">⛶ Fullscreen</button>
+      </div>
+    </div>
+
+    <div id="terminalWrapper">
+      <div id="terminal"></div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ── GLOBALS ──
+let term, fitAddon, ws;
+let sessionId = null;
+let authType = 'password';
+let pingInterval = null;
+
+// ── INIT XTERM ──
+function initTerminal() {
+  term = new Terminal({
+    theme: {
+      background: '#0d0d0f',
+      foreground: '#e2e8f0',
+      cursor: '#7c3aed',
+      cursorAccent: '#0d0d0f',
+      black: '#1e1e2e',  brightBlack: '#45475a',
+      red: '#f38ba8',    brightRed: '#f38ba8',
+      green: '#a6e3a1',  brightGreen: '#a6e3a1',
+      yellow: '#f9e2af', brightYellow: '#f9e2af',
+      blue: '#89b4fa',   brightBlue: '#89b4fa',
+      magenta: '#cba6f7',brightMagenta:'#cba6f7',
+      cyan: '#89dceb',   brightCyan: '#89dceb',
+      white: '#cdd6f4',  brightWhite: '#cdd6f4',
+    },
+    fontFamily: '"Cascadia Code", "Fira Code", "Courier New", monospace',
+    fontSize: 14,
+    lineHeight: 1.4,
+    cursorBlink: true,
+    cursorStyle: 'block',
+    scrollback: 5000,
+    allowTransparency: true,
+  });
+
+  fitAddon = new FitAddon.FitAddon();
+  term.loadAddon(fitAddon);
+  term.open(document.getElementById('terminal'));
+  fitAddon.fit();
+
+  term.onData(data => {
+    if (ws && ws.readyState === WebSocket.OPEN && sessionId) {
+      ws.send(JSON.stringify({ type: 'input', data }));
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    fitAddon.fit();
+    if (ws && ws.readyState === WebSocket.OPEN && sessionId) {
+      ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+    }
+  });
+}
+
+// ── AUTH TYPE SWITCH ──
+function switchAuth(type) {
+  authType = type;
+  document.getElementById('passInput').style.display = type === 'password' ? 'block' : 'none';
+  document.getElementById('keyInput').style.display  = type === 'key'      ? 'block' : 'none';
+  document.getElementById('tabPass').classList.toggle('active', type === 'password');
+  document.getElementById('tabKey').classList.toggle('active', type === 'key');
+}
+
+// ── CONNECT ──
+async function connectSSH() {
+  const host = document.getElementById('sshHost').value.trim();
+  const port = document.getElementById('sshPort').value || 22;
+  const user = document.getElementById('sshUser').value.trim();
+  const pass = document.getElementById('sshPass').value;
+  const key  = document.getElementById('sshKey').value;
+  const name = document.getElementById('saveName').value.trim();
+
+  if (!host || !user) { showToast('Host and Username required', 'error'); return; }
+
+  const btn = document.getElementById('connectBtn');
+  btn.textContent = '⟳ Connecting...';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ host, port: parseInt(port), username: user,
+        password: pass, auth_type: authType, private_key: key })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      sessionId = data.session_id;
+      if (name) saveConnection(name, host, port, user, authType);
+      openWebSocket();
+      setStatus('connected', `${user}@${host}`);
+      document.getElementById('disconnectBtn').style.display = 'block';
+      document.getElementById('splash').classList.add('hidden');
+      document.getElementById('connectPanel').classList.add('hidden');
+      showToast(data.message, 'success');
+    } else {
+      showToast(data.error, 'error');
+    }
+  } catch(e) {
+    showToast('Network error: ' + e.message, 'error');
+  }
+
+  btn.textContent = '⚡ Connect';
+  btn.disabled = false;
+}
+
+// ── WEBSOCKET ──
+function openWebSocket() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/terminal/${sessionId}`);
+
+  ws.onopen = () => {
+    pingInterval = setInterval(() => {
+      if (ws.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'ping' }));
+    }, 30000);
+  };
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'output' || msg.type === 'connected' || msg.type === 'disconnected') {
+      term.write(msg.data);
+    } else if (msg.type === 'error') {
+      term.write('\r\n\x1b[31mError: ' + msg.data + '\x1b[0m\r\n');
+    }
+    if (msg.type === 'disconnected') { handleDisconnect(false); }
+  };
+
+  ws.onclose = () => { handleDisconnect(false); };
+  ws.onerror = () => { showToast('WebSocket error', 'error'); };
+}
+
+function handleDisconnect(manual) {
+  clearInterval(pingInterval);
+  sessionId = null;
+  setStatus('', 'Not connected');
+  document.getElementById('disconnectBtn').style.display = 'none';
+  if (!manual) showToast('Disconnected', 'info');
+}
+
+// ── DISCONNECT ──
+document.getElementById('disconnectBtn').onclick = async () => {
+  if (sessionId) {
+    await fetch('/api/disconnect', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId })
+    });
+  }
+  if (ws) ws.close();
+  handleDisconnect(true);
+  document.getElementById('splash').classList.remove('hidden');
+  document.getElementById('connectPanel').classList.remove('hidden');
+  showToast('Disconnected', 'info');
+};
+
+// ── TOOLBAR BUTTONS ──
+function sendCtrlC() { if (ws && sessionId) ws.send(JSON.stringify({ type: 'input', data: '\x03' })); }
+function sendCtrlD() { if (ws && sessionId) ws.send(JSON.stringify({ type: 'input', data: '\x04' })); }
+function sendCtrlZ() { if (ws && sessionId) ws.send(JSON.stringify({ type: 'input', data: '\x1a' })); }
+function sendClear() { if (ws && sessionId) ws.send(JSON.stringify({ type: 'input', data: 'clear\n' })); }
+document.getElementById('clearBtn').onclick = () => term.clear();
+
+// ── SIDEBAR TOGGLE ──
+document.getElementById('toggleSidebar').onclick = () => {
+  document.getElementById('connectPanel').classList.toggle('hidden');
+  setTimeout(() => fitAddon.fit(), 310);
+};
+
+// ── STATUS ──
+function setStatus(state, text) {
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot' + (state ? ' ' + state : '');
+  document.getElementById('statusText').textContent = text;
+}
+
+// ── SAVED CONNECTIONS ──
+function saveConnection(name, host, port, user, authType) {
+  const saved = JSON.parse(localStorage.getItem('wt_connections') || '[]');
+  const exists = saved.findIndex(s => s.host === host && s.user === user);
+  const entry = { name, host, port, user, authType };
+  if (exists >= 0) saved[exists] = entry; else saved.push(entry);
+  localStorage.setItem('wt_connections', JSON.stringify(saved));
+  renderSaved();
+}
+
+function renderSaved() {
+  const saved = JSON.parse(localStorage.getItem('wt_connections') || '[]');
+  const list = document.getElementById('savedList');
+  document.getElementById('savedSection').style.display = saved.length ? 'block' : 'none';
+  list.innerHTML = saved.map((s, i) => `
+    <div class="saved-item" onclick="loadSaved(${i})">
+      <div class="saved-item-info">
+        <div class="saved-item-name">${s.name}</div>
+        <div class="saved-item-host">${s.user}@${s.host}:${s.port}</div>
+      </div>
+      <button class="saved-item-del" onclick="delSaved(event,${i})">✕</button>
+    </div>`).join('');
+}
+
+function loadSaved(i) {
+  const s = JSON.parse(localStorage.getItem('wt_connections') || '[]')[i];
+  if (!s) return;
+  document.getElementById('sshHost').value = s.host;
+  document.getElementById('sshPort').value = s.port;
+  document.getElementById('sshUser').value = s.user;
+  switchAuth(s.authType || 'password');
+}
+
+function delSaved(e, i) {
+  e.stopPropagation();
+  const saved = JSON.parse(localStorage.getItem('wt_connections') || '[]');
+  saved.splice(i, 1);
+  localStorage.setItem('wt_connections', JSON.stringify(saved));
+  renderSaved();
+}
+
+// ── FULLSCREEN ──
+function toggleFullscreen() {
+  const el = document.getElementById('terminalWrapper');
+  if (!document.fullscreenElement) {
+    el.requestFullscreen().then(() => fitAddon.fit());
+  } else {
+    document.exitFullscreen().then(() => fitAddon.fit());
+  }
+}
+
+// ── TOAST ──
+let toastTimer;
+function showToast(msg, type = 'info') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show ' + type;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, 3500);
+}
+
+// ── ENTER KEY on password ──
+document.getElementById('sshPass').addEventListener('keydown', e => {
+  if (e.key === 'Enter') connectSSH();
+});
+
+// ── INIT ──
+initTerminal();
+renderSaved();
+</script>
+</body>
+</html>
